@@ -6,10 +6,11 @@ if (!function_exists('hook_invoke_all')) {
 }
 
 function marketing_campaign_state_changed($campaignId, $fromState, $toState, $meta = array()) {
-    hook_invoke_all('MARKETING_STATE_CHANGED', array(
+    $data = array(
         'campaign_id' => $campaignId,
         'from_state' => $fromState,
         'to_state' => $toState,
         'meta' => $meta,
-    ));
+    );
+    hook_invoke_all('MARKETING_STATE_CHANGED', $data);
 }
