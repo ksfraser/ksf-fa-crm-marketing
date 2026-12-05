@@ -7,11 +7,13 @@ if (file_exists($autoload_path)) { require_once $autoload_path; }
 require_once __DIR__ . '/includes/common.inc';
 require_once __DIR__ . '/includes/events.inc';
 use ksfraser\RelatedTo\DTO\RelatedRecordDto;
-define('SS_ksf_FA_CRM_Marketing', 195 << 8);
+if (!defined('SS_CRM')) {
+    define('SS_CRM', 114 << 8);
+}
 if (!defined('SA_CRM_MARKETING_VIEW')) {
-    define('SA_CRM_MARKETING_VIEW', SS_ksf_FA_CRM_Marketing | 1);
-    define('SA_CRM_MARKETING_MANAGE', SS_ksf_FA_CRM_Marketing | 2);
-    define('SA_CRM_MARKETING_ADMIN', SS_ksf_FA_CRM_Marketing | 3);
+    define('SA_CRM_MARKETING_VIEW', SS_CRM | 37);
+    define('SA_CRM_MARKETING_MANAGE', SS_CRM | 38);
+    define('SA_CRM_MARKETING_ADMIN', SS_CRM | 39);
 }
 class hooks_ksf_FA_CRM_Marketing extends hooks {
     const RESPONDERS = array('RELATED_TO_FIELDS', 'MARKETING_RESOLVE', 'MARKETING_FIELDS', 'MARKETING_LIST');
@@ -20,7 +22,7 @@ class hooks_ksf_FA_CRM_Marketing extends hooks {
     function install_tabs($app) { }
     function install_options($app) { }
     function install_access() {
-        $security_sections[SS_ksf_FA_CRM_Marketing] = _("Marketing");
+        $security_sections[SS_CRM] = _("CRM Management");
         $security_areas['SA_CRM_MARKETING_VIEW'] = array(SA_CRM_MARKETING_VIEW, _("View marketing campaigns"));
         $security_areas['SA_CRM_MARKETING_MANAGE'] = array(SA_CRM_MARKETING_MANAGE, _("Manage marketing campaigns"));
         $security_areas['SA_CRM_MARKETING_ADMIN'] = array(SA_CRM_MARKETING_ADMIN, _("Administer marketing"));
@@ -39,7 +41,7 @@ class hooks_ksf_FA_CRM_Marketing extends hooks {
     }
     public function getModuleConstants(&$data, $opts = null) {
         $data['constants'] = array(
-            'SS_ksf_FA_CRM_Marketing' => SS_ksf_FA_CRM_Marketing,
+            'SS_CRM' => SS_CRM,
             'SA_CRM_MARKETING_VIEW' => SA_CRM_MARKETING_VIEW,
             'SA_CRM_MARKETING_MANAGE' => SA_CRM_MARKETING_MANAGE,
             'SA_CRM_MARKETING_ADMIN' => SA_CRM_MARKETING_ADMIN,
