@@ -7,6 +7,7 @@ if (file_exists($autoload_path)) { require_once $autoload_path; }
 require_once __DIR__ . '/includes/common.inc';
 require_once __DIR__ . '/includes/events.inc';
 use ksfraser\RelatedTo\DTO\RelatedRecordDto;
+use ksfraser\FrontAccounting\Common\Traits\WorkflowHooksTrait;
 if (!defined('SS_KSF_CRM')) {
     define('SS_KSF_CRM', 114 << 8);
 }
@@ -16,7 +17,8 @@ if (!defined('SA_KSF_CRM_MARKETING_VIEW')) {
     define('SA_KSF_CRM_MARKETING_ADMIN', SS_KSF_CRM | 39);
 }
 class hooks_ksf_FA_CRM_Marketing extends hooks {
-    const RESPONDERS = array('RELATED_TO_FIELDS', 'MARKETING_RESOLVE', 'MARKETING_FIELDS', 'MARKETING_LIST');
+    use WorkflowHooksTrait;
+    const RESPONDERS = array('RELATED_TO_FIELDS', 'MARKETING_RESOLVE', 'MARKETING_FIELDS', 'MARKETING_LIST', 'authorize', 'marketing_before_save', 'marketing_after_save', 'marketing_before_delete', 'marketing_after_delete');
     var $module_name = 'ksf_FA_CRM_Marketing';
     var $version = '1.0.0';
     function install_tabs($app) { }
@@ -34,6 +36,7 @@ class hooks_ksf_FA_CRM_Marketing extends hooks {
         $this->update_databases($company, array(
             '0_ksf_crm_marketing_campaigns.sql' => array('ksf_crm_marketing_campaigns'),
         ), false);
+        $this->registerWorkflowType('marketing', 'ksf_fa_crm_marketing');
         return true;
     }
     private function ensure_composer_dependencies() {
@@ -110,5 +113,136 @@ class hooks_ksf_FA_CRM_Marketing extends hooks {
         $service = new \Ksfraser\FrontAccounting\CRM\Marketing\Service\MarketingService();
         $data['result'] = $service->listAll();
         return null;
+    }
+    public function authorize(&$data, $opts = null) {
+        if (!isset($data['module']) || $data['module'] !== 'marketing') {
+            return null;
+        }
+        if (!isset($data['action'])) {
+            return null;
+        }
+        $userId = isset($data['user_id']) ? (int) $data['user_id'] : 0;
+        $action = (string) $data['action'];
+        $resId  = isset($data['resource_id']) ? (int) $data['resource_id'] : null;
+        if ($userId <= 0) {
+            return null;
+        }
+        $this->logRbacCheck($userId, $action, 'marketing', $resId);
+        if ($action === 'create') {
+            return $this->userHasArea('SA_KSF_CRM_MARKETING_MANAGE');
+        }
+        if ($resId !== null) {
+            return $this->checkRecordAccess($userId, $action, $resId);
+        }
+        if ($action === 'view' || $action === 'list') {
+            return $this->userHasArea('SA_KSF_CRM_MARKETING_VIEW');
+        }
+        if ($action === 'edit') {
+            return $this->userHasArea('SA_KSF_CRM_MARKETING_MANAGE');
+        }
+        if ($action === 'delete') {
+            return $this->userHasArea('SA_KSF_CRM_MARKETING_ADMIN');
+        }
+        return null;
+    }
+    private function checkRecordAccess(int $userId, string $action, int $recordId) {
+        global $db;
+        if (!$db) {
+            return null;
+        }
+        if ($action === 'delete') {
+            return $this->userHasArea('SA_KSF_CRM_MARKETING_ADMIN');
+        }
+        $row = db_fetch_assoc(db_query(
+            "SELECT owned_by_person_id FROM " . TB_PREF . "ksf_crm_marketing_campaigns
+             WHERE id = " . (int)$recordId,
+            'Cannot read marketing campaign'
+        ));
+        if (!$row) {
+            if ($action === 'delete') {
+                return $this->userHasArea('SA_KSF_CRM_MARKETING_ADMIN');
+            }
+            return $this->userHasArea('SA_KSF_CRM_MARKETING_VIEW');
+        }
+        $ownerPersonId = $row['owned_by_person_id'] ?? null;
+        if ($ownerPersonId && $ownerPersonId === $userId) {
+            if ($action === 'view' || $action === 'edit') {
+                return $this->userHasArea('SA_KSF_CRM_MARKETING_VIEW') ||
+                       $this->userHasArea('SA_KSF_CRM_MARKETING_MANAGE');
+            }
+        }
+        if ($action === 'view') {
+            return $this->userHasArea('SA_KSF_CRM_MARKETING_VIEW');
+        }
+        if ($action === 'edit') {
+            return $this->userHasArea('SA_KSF_CRM_MARKETING_MANAGE');
+        }
+        return null;
+    }
+    private function userHasArea(string $area): bool {
+        return function_exists('can_access') && can_access($area);
+    }
+    private function logRbacCheck(int $userId, string $action, string $module, ?int $recordId) {
+        $payload = array(
+            'module'   => $this->module_name,
+            'level'    => 'info',
+            'message'  => 'RBAC check: ' . $action . ' on ' . $module . ' for user ' . $userId,
+            'context'  => array(
+                'action'      => $action,
+                'module'      => $module,
+                'record_id'   => $recordId,
+                'user_id'     => $userId,
+            ),
+            'user_id'  => $userId,
+        );
+        if (function_exists('hook_invoke_all')) {
+            hook_invoke_all('ksf_log', $payload);
+        }
+    }
+    public function marketing_before_save(&$data, $opts = null) {
+        if (!isset($data['module']) || $data['module'] !== 'marketing') {
+            return null;
+        }
+        $payload = $data;
+        $this->fireWorkflowHook('marketing', 'before_save', $payload);
+        $this->logMarketingAction('marketing_before_save', $data);
+        return null;
+    }
+    public function marketing_after_save(&$data, $opts = null) {
+        if (!isset($data['module']) || $data['module'] !== 'marketing') {
+            return null;
+        }
+        $payload = $data;
+        $this->fireWorkflowHook('marketing', 'after_save', $payload);
+        $this->logMarketingAction('marketing_after_save', $data);
+        return null;
+    }
+    public function marketing_before_delete(&$data, $opts = null) {
+        if (!isset($data['module']) || $data['module'] !== 'marketing') {
+            return null;
+        }
+        $this->fireWorkflowHook('marketing', 'before_delete', $data);
+        $this->logMarketingAction('marketing_before_delete', $data);
+        return null;
+    }
+    public function marketing_after_delete(&$data, $opts = null) {
+        if (!isset($data['module']) || $data['module'] !== 'marketing') {
+            return null;
+        }
+        $this->fireWorkflowHook('marketing', 'after_delete', $data);
+        $this->logMarketingAction('marketing_after_delete', $data);
+        return null;
+    }
+    private function logMarketingAction(string $action, array $data) {
+        $payload = array(
+            'module'   => $this->module_name,
+            'level'    => 'info',
+            'message'  => 'Marketing action: ' . $action,
+            'context'  => $data,
+            'user_id'  => isset($data['user_id']) ? (int) $data['user_id'] : 0,
+        );
+        if (function_exists('hook_invoke_all')) {
+            hook_invoke_all('ksf_log', $payload);
+        }
     }
 }
