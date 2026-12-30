@@ -21,6 +21,10 @@ class hooks_ksf_FA_CRM_Marketing extends hooks {
     const RESPONDERS = array('RELATED_TO_FIELDS', 'MARKETING_RESOLVE', 'MARKETING_FIELDS', 'MARKETING_LIST', 'authorize', 'marketing_before_save', 'marketing_after_save', 'marketing_before_delete', 'marketing_after_delete');
     var $module_name = 'ksf_FA_CRM_Marketing';
     var $version = '1.0.0';
+    function __construct() {
+        parent::__construct();
+        $this->registerWorkflowType('marketing', 'ksf_fa_crm_marketing');
+    }
     function install_tabs($app) { }
     function install_options($app) { }
     function install_access() {
@@ -36,7 +40,6 @@ class hooks_ksf_FA_CRM_Marketing extends hooks {
         $this->update_databases($company, array(
             '0_ksf_crm_marketing_campaigns.sql' => array('ksf_crm_marketing_campaigns'),
         ), false);
-        $this->registerWorkflowType('marketing', 'ksf_fa_crm_marketing');
         return true;
     }
     private function ensure_composer_dependencies() {
